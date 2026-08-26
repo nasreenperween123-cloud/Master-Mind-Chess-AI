@@ -9,6 +9,7 @@ Frameworks: asyncio, python-chess, customtkinter, stockfish
 import asyncio
 import math
 import os
+import shutil
 import sys
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -60,7 +61,7 @@ ctk.set_default_color_theme("blue")
 # =============================================================================
 class EloCurriculumManager:
     """Manages pedagogical parameters and Blunder Shield sensitivities."""
-    
+
     @classmethod
     def get_tier_label(cls, elo: int) -> str:
         if elo < 400:
@@ -192,7 +193,7 @@ class NeuralCoachPipeline:
 # =============================================================================
 class AsyncStockfishManager:
     """Handles non-blocking I/O with Stockfish 16+ via asyncio."""
-    
+
     def __init__(self, path: str):
         self.path = path
         self.engine: Optional[chess.engine.SimpleEngine] = None
@@ -200,10 +201,21 @@ class AsyncStockfishManager:
 
     async def initialize(self):
         try:
-            transport, self.engine = await chess.engine.popen_uci(self.path)
-            print(f"[NEXUS_CORE]: Stockfish engine initialized securely.")
+            # Security Fix: Prevent insecure subprocess execution via relative path
+            resolved_path = shutil.which(self.path)
+            if not resolved_path:
+                if os.path.isabs(self.path) and os.path.exists(self.path) and os.access(self.path, os.X_OK):
+                    resolved_path = self.path
+                else:
+                    raise FileNotFoundError(f"Executable '{self.path}' not found securely.")
+
+            if not os.path.isabs(resolved_path):
+                 raise ValueError("Resolved path is not an absolute path.")
+
+            transport, self.engine = await chess.engine.popen_uci(resolved_path)
+            print(f"[NEXUS_CORE]: Stockfish engine initialized securely at {resolved_path}.")
         except Exception as e:
-            print(f"[NEXUS_WARNING]: Stockfish not found at '{self.path}'.")
+            print(f"[NEXUS_WARNING]: Stockfish init failed: {e}")
             print("Blunder Shield and AI responses will be disabled.")
             self.engine = None
 
@@ -240,7 +252,7 @@ class NexusGUI(ctk.CTk):
         self.title("MASTERMIND CHESS AI (NEXUS ENGINE v6.0)")
         self.geometry("1100x700")
         self.configure(fg_color=CyberTheme.OBSIDIAN_BG)
-        
+
         self.engine_manager = engine_manager
         self.board = chess.Board()
         self.user_elo = user_elo
@@ -264,11 +276,11 @@ class NexusGUI(ctk.CTk):
         # --- EVAL BAR ---
         eval_frame = ctk.CTkFrame(self, fg_color=CyberTheme.PANEL_BG, corner_radius=10)
         eval_frame.grid(row=0, column=0, padx=20, pady=20, sticky="ns")
-        
+
         self.eval_label = ctk.CTkLabel(eval_frame, text="50.0%", text_color=CyberTheme.CYAN_NEON, font=("Courier", 16, "bold"))
         self.eval_label.pack(pady=10)
 
-        self.eval_bar = ctk.CTkProgressBar(eval_frame, orientation="vertical", width=30, 
+        self.eval_bar = ctk.CTkProgressBar(eval_frame, orientation="vertical", width=30,
                                            progress_color=CyberTheme.WHITE_TITANIUM, fg_color=CyberTheme.BOARD_DARK)
         self.eval_bar.pack(expand=True, fill="y", pady=10)
         self.eval_bar.set(0.5)
@@ -276,13 +288,13 @@ class NexusGUI(ctk.CTk):
         # --- CHESS BOARD ---
         self.board_frame = ctk.CTkFrame(self, fg_color=CyberTheme.BOARD_DARK, corner_radius=5)
         self.board_frame.grid(row=0, column=1, padx=20, pady=20)
-        
+
         self.squares_ui = {}
         for rank in range(7, -1, -1):
             for file in range(8):
                 sq_index = chess.square(file, rank)
                 color = CyberTheme.BOARD_LIGHT if (rank + file) % 2 != 0 else CyberTheme.BOARD_DARK
-                
+
                 btn = ctk.CTkButton(self.board_frame, text="", width=70, height=70, corner_radius=0,
                                     fg_color=color, hover_color=CyberTheme.BOARD_HIGHLIGHT,
                                     font=("Arial", 36), text_color=CyberTheme.WHITE_TITANIUM,
@@ -293,18 +305,18 @@ class NexusGUI(ctk.CTk):
         # --- TELEMETRY PANEL ---
         tel_frame = ctk.CTkFrame(self, fg_color=CyberTheme.PANEL_BG, corner_radius=10)
         tel_frame.grid(row=0, column=2, padx=20, pady=20, sticky="nsew")
-        
+
         header = ctk.CTkLabel(tel_frame, text="NEXUS-7 TELEMETRY", text_color=CyberTheme.CYAN_NEON, font=("Courier", 20, "bold"))
         header.pack(pady=15, padx=10, anchor="w")
 
-        tier_lbl = ctk.CTkLabel(tel_frame, text=EloCurriculumManager.get_tier_label(self.user_elo), 
+        tier_lbl = ctk.CTkLabel(tel_frame, text=EloCurriculumManager.get_tier_label(self.user_elo),
                                 text_color=CyberTheme.PURPLE_VOID, font=("Courier", 14, "bold"))
         tier_lbl.pack(pady=5, padx=10, anchor="w")
 
         self.info_text = ctk.CTkTextbox(tel_frame, width=350, height=250, fg_color=CyberTheme.BOARD_DARK,
                                         text_color=CyberTheme.TEXT_MUTED, font=("Courier", 12))
         self.info_text.pack(pady=10, padx=10)
-        
+
         self.coach_text = ctk.CTkTextbox(tel_frame, width=350, height=150, fg_color=CyberTheme.OBSIDIAN_BG,
                                          text_color=CyberTheme.GREEN_TOXIC, font=("Courier", 12))
         self.coach_text.pack(pady=10, padx=10)
@@ -313,15 +325,15 @@ class NexusGUI(ctk.CTk):
         for sq in chess.SQUARES:
             piece = self.board.piece_at(sq)
             btn = self.squares_ui[sq]
-            
+
             # Reset colors
             rank, file = chess.square_rank(sq), chess.square_file(sq)
             base_color = CyberTheme.BOARD_LIGHT if (rank + file) % 2 != 0 else CyberTheme.BOARD_DARK
             if sq == self.selected_square:
                 base_color = CyberTheme.YELLOW_WARN
-                
+
             btn.configure(fg_color=base_color)
-            
+
             # Set piece symbol
             if piece:
                 btn.configure(text=self.PIECE_UNICODE[piece.symbol()])
@@ -359,7 +371,7 @@ class NexusGUI(ctk.CTk):
     async def process_user_move(self, move: chess.Move):
         """Intercepts move for Blunder Shield analysis."""
         pre_cp = self.current_cp
-        
+
         # Test move
         self.board.push(move)
         post_cp = await self.engine_manager.get_evaluation(self.board)
@@ -376,11 +388,11 @@ class NexusGUI(ctk.CTk):
         explanation = self.coach.get_move_explanation(self.board, move, self.user_elo)
         self.board.push(move)
         self.current_cp = post_cp
-        
+
         self.update_coach_display(f"[USER MOVE APPROVED]\n{explanation}")
         self.update_board_ui()
         self.refresh_telemetry()
-        
+
         # Trigger AI
         if not self.board.is_game_over():
             asyncio.create_task(self.ai_response_task())
@@ -397,13 +409,13 @@ class NexusGUI(ctk.CTk):
         ctk.CTkLabel(modal, text="CRITICAL TACTICAL ERROR DETECTED", font=("Courier", 18, "bold"), text_color=CyberTheme.WHITE_TITANIUM).pack(pady=20)
         ctk.CTkLabel(modal, text=f"Proposed Move: {move.uci()}", font=("Courier", 14), text_color=CyberTheme.OBSIDIAN_BG).pack(pady=5)
         ctk.CTkLabel(modal, text=f"Centipawn Drop: {delta_e:.1f} (Threshold: {EloCurriculumManager.get_blunder_threshold_cp(self.user_elo)})", font=("Courier", 14), text_color=CyberTheme.OBSIDIAN_BG).pack(pady=5)
-        
+
         ctk.CTkButton(modal, text="RECALCULATE (Dismiss)", fg_color=CyberTheme.OBSIDIAN_BG, hover_color=CyberTheme.BOARD_DARK, command=modal.destroy).pack(pady=20)
 
     async def ai_response_task(self):
         """Non-blocking AI calculation."""
         self.update_coach_display("[NEXUS AI THINKING...]")
-        
+
         best_move = await self.engine_manager.get_best_move(self.board)
         if best_move:
             self.board.push(best_move)
@@ -411,14 +423,14 @@ class NexusGUI(ctk.CTk):
             self.update_board_ui()
             self.refresh_telemetry()
             self.update_coach_display(f"[NEXUS AI EXECUTED: {best_move.uci()}]\nYour turn.")
-            
+
             if self.board.is_game_over():
                 self.update_coach_display("[GAME TERMINATED]\n" + self.board.result())
 
     def refresh_telemetry(self):
         """Updates Win %, Radar, and Matrices."""
         self.win_prob = self.heuristics.convert_cp_to_win_probability(self.current_cp)
-        
+
         # Update Eval Bar UI
         # Map 0-100 to 0.0-1.0
         normalized_prob = self.win_prob / 100.0
@@ -446,7 +458,7 @@ class NexusGUI(ctk.CTk):
             f"White Doubled/Iso: {wp['doubled']}/{wp['isolated']}\n"
             f"Black Doubled/Iso: {bp['doubled']}/{bp['isolated']}\n"
         )
-        
+
         self.info_text.configure(state="normal")
         self.info_text.delete("0.0", "end")
         self.info_text.insert("0.0", stats)
@@ -477,7 +489,7 @@ async def main():
 
     app = NexusGUI(engine_manager, USER_ELO)
     app.protocol("WM_DELETE_WINDOW", app.on_closing)
-    
+
     try:
         await app.async_mainloop()
     finally:
