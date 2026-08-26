@@ -202,7 +202,7 @@ class AsyncStockfishManager:
         try:
             transport, self.engine = await chess.engine.popen_uci(self.path)
             print(f"[NEXUS_CORE]: Stockfish engine initialized securely.")
-        except Exception as e:
+        except Exception:
             print(f"[NEXUS_WARNING]: Stockfish not found at '{self.path}'.")
             print("Blunder Shield and AI responses will be disabled.")
             self.engine = None
