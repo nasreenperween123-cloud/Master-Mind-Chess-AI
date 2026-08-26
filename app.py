@@ -10,7 +10,7 @@ import asyncio
 import math
 import os
 import sys
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional
 
 try:
     import chess
