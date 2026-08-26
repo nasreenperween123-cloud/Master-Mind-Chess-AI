@@ -107,8 +107,16 @@ class HeuristicEngine:
 
     @classmethod
     def calculate_material_balance(cls, board: chess.Board) -> Dict[str, float]:
-        white_mat = sum(cls.PIECE_VALUES.get(p.piece_type, 0.0) for p in board.piece_map().values() if p.color == chess.WHITE)
-        black_mat = sum(cls.PIECE_VALUES.get(p.piece_type, 0.0) for p in board.piece_map().values() if p.color == chess.BLACK)
+        white_mat = 0.0
+        black_mat = 0.0
+
+        for piece in board.piece_map().values():
+            val = cls.PIECE_VALUES.get(piece.piece_type, 0.0)
+            if piece.color == chess.WHITE:
+                white_mat += val
+            else:
+                black_mat += val
+
         return {
             "white_material": white_mat,
             "black_material": black_mat,
