@@ -8,7 +8,6 @@ Frameworks: asyncio, python-chess, customtkinter, stockfish
 
 import asyncio
 import math
-import os
 import sys
 from typing import List, Dict, Any, Optional, Tuple
 
